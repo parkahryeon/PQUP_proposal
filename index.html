@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PQUP 역률 제안서</title>
+<meta name="claude:search" content="한전 파워플래너 파일 3개(역률·요금·사용량)를 올리거나 전기요금 고지서 값을 직접 입력하면, 역률 관리 상태와 역률요금 절감 예상액, 필요한 무효전력 보상 용량과 권장 PQUP 제품 용량, 역률 개선 이점을 담은 제안서를 자동으로 만드는 도구입니다. 왼쪽에 입력하면 오른쪽에 A4 형식 제안서가 바로 그려지고 HTML 파일로 내려받아 PDF로 인쇄할 수 있습니다. 역률 개선 제안서 생성기, 무효전력 보상장치 용량 계산기.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a sales engineer's proposal, exact and sober
+   IDEA a ruled engineering proposal sheet on a planning-office desk
+   PICTURE the proposal itself, drawn live as an A4 sheet with its charts
+   COLOUR stone desk, black ink, brick for penalties and the recommended unit, white paper
+   TYPE Schibsted Grotesk numerals + Pretendard Korean
+   LAYOUT controls column left (sticky), paper right; on phones controls first, then paper */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#141210,#ece8e2);--mute:light-dark(#5e5852,#a8a097);--line:light-dark(#cfcac2,#3a3530);--panel:light-dark(#f4f2ee,#211e1b);--field:light-dark(#fff,#151311);--brick:#c8371e;--brick2:light-dark(#b02f18,#ff7a5e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 'Schibsted Grotesk','Pretendard',system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{padding:22px max(4vw,16px) 6px}
+.top h1{font-size:clamp(26px,3.2vw,38px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:800}
+.top p{margin:6px 0 0;color:var(--mute);max-width:64ch}
+.wrap{display:grid;grid-template-columns:minmax(0,350px) minmax(0,1fr);gap:24px;padding:12px max(4vw,16px) 48px;align-items:start}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.ctl{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px;display:grid;gap:14px}
+@media(min-width:901px){.ctl{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}}
+.ctl h2{font-size:16px;margin:4px 0 0}
+.tabs{display:grid;grid-template-columns:1fr 1fr;border:1.5px solid var(--ink);border-radius:5px;overflow:hidden}
+.tabs button{min-height:44px;border:0;background:transparent;cursor:pointer;font-weight:600;font-size:15px;padding:6px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.fld{display:grid;gap:4px}
+.fld label,.lbl{font-size:13px;color:var(--mute)}
+.fld input,.fld select{min-height:44px;font-size:16px;border:1px solid var(--line);background:var(--field);border-radius:4px;padding:8px 10px;width:100%}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.btn{min-height:44px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:4px;padding:8px 14px;cursor:pointer;font-weight:600}
+.btn.alt{background:transparent;color:var(--ink)}
+.btn.sm{min-height:36px;padding:4px 10px;font-size:14px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--brick);outline-offset:2px}
+.drop{position:relative;border:1.5px dashed var(--ink);border-radius:6px;padding:14px;display:grid;gap:6px;text-align:center;cursor:pointer;background:var(--field)}
+.drop.over{background:color-mix(in srgb,var(--brick) 12%,transparent)}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.drop b{font-size:15px}.drop span{font-size:13px;color:var(--mute)}
+.slots{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.slots li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;font-size:14px;align-items:start}
+.slots i{font-style:normal;font-weight:800;text-align:center}
+.slots .ok i{color:#2f7d4f}.slots .no i{color:var(--mute)}
+.slots small{display:block;color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+.stat{font-size:13px;line-height:1.45;color:var(--mute)}
+.stat.err{color:var(--brick2);font-weight:600}
+details{border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+.tx{display:grid;gap:6px}
+.tx .r{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) 36px;gap:6px}
+.tx input{min-height:40px;font-size:16px;border:1px solid var(--line);background:var(--field);border-radius:4px;padding:6px 8px;width:100%}
+.tx .x{min-height:40px;border:1px solid var(--line);background:transparent;border-radius:4px;cursor:pointer}
+.tt{width:100%;border-collapse:collapse;font-size:14px}
+.tt td{padding:3px 4px;border-bottom:1px solid var(--line)}
+.tt input{width:100%;min-height:36px;font-size:16px;border:1px solid var(--line);background:var(--field);border-radius:4px;padding:4px 6px;text-align:right}
+.note{font-size:13px;color:var(--mute)}
+[hidden]{display:none!important}
+</style>
+<header class="top">
+  <h1>PQUP 역률 개선 제안서</h1>
+  <p>파워플래너 파일 3개를 올리거나 고지서 값을 입력하면 역률 진단, 절감 예상액, 필요 용량이 담긴 제안서가 바로 만들어집니다.</p>
+</header>
+<div class="wrap">
+<aside class="ctl" aria-label="입력">
+  <div class="tabs" role="tablist">
+    <button id="tabA" role="tab" aria-selected="false" type="button">파워플래너 파일</button>
+    <button id="tabB" role="tab" aria-selected="true" type="button">고지서 수기 입력</button>
+  </div>
+
+  <div class="fld"><label for="cust">고객사명</label><input id="cust" value="한빛정밀 주식회사"></div>
+
+  <section id="paneA" hidden>
+    <div style="display:grid;gap:10px">
+      <label class="drop" id="drop" for="file">
+        <input type="file" id="file" accept=".xls,.xlsx,.csv" multiple>
+        <b>파일 3개를 한 번에 끌어다 놓거나 눌러서 선택</b>
+        <span>마이데이터역률양식 · 마이데이터요금 · 마이데이터사용량 (순서 상관없음)</span>
+      </label>
+      <ul class="slots" id="slots"></ul>
+      <div class="stat" id="statA" role="status"></div>
+    </div>
+  </section>
+
+  <section id="paneB">
+    <div style="display:grid;gap:12px">
+      <div class="row2">
+        <div class="fld"><label for="ym">기준 년월 (고지서)</label><input id="ym" type="month" value="2026-07"></div>
+        <div class="fld"><label for="kind">계약종별</label><select id="kind"><option value="을">산업용(을)</option><option value="갑">산업용(갑)</option></select></div>
+      </div>
+      <div class="row2">
+        <div class="fld"><label for="volt">전압</label><select id="volt"></select></div>
+        <div class="fld"><label for="sel">선택</label><select id="sel"></select></div>
+      </div>
+      <div class="row2">
+        <div class="fld"><label for="kw">요금적용전력 (kW) *</label><input id="kw" inputmode="decimal" value="1200"></div>
+        <div class="fld"><label for="base">월 기본요금 (원, 선택)</label><input id="base" inputmode="decimal" placeholder="단가표로 계산"></div>
+      </div>
+      <div class="row2">
+        <div class="fld"><label for="pfl">지상역률 (%) *</label><input id="pfl" inputmode="decimal" value="88"></div>
+        <div class="fld" id="pfnBox"><label for="pfn">진상역률 (%)</label><input id="pfn" inputmode="decimal" value="100"></div>
+      </div>
+      <div class="note" id="noteB">여름철 고지서 값을 넣으면 보수적인 결과가 나옵니다. 입력값은 예시입니다.</div>
+    </div>
+  </section>
+
+  <div class="row2">
+    <div class="fld"><label for="inst">PQUP 설치 전압</label><select id="inst"><option value="lv">저압 380/440V</option><option value="3.3">고압 3.3kV</option><option value="6.6">고압 6.6kV</option></select></div>
+    <div class="fld"><label for="author">작성자</label><input id="author" value="영업팀"></div>
+  </div>
+
+  <details id="txBox">
+    <summary>변압기별 배분 (현장 조사 후, 선택)</summary>
+    <div class="tx" id="tx" style="margin-top:8px"></div>
+    <div style="display:flex;gap:8px;margin-top:8px"><button class="btn alt sm" id="txAdd" type="button">변압기 추가</button></div>
+    <p class="note">비워 두면 제안서에 "변압기별 배분은 현장 조사 후 확정"으로 나갑니다.</p>
+  </details>
+
+
+  <h2>제안서 발행</h2>
+  <div class="row2"><button class="btn" id="savePdf" type="button">PDF 받기</button><button class="btn alt" id="save" type="button">HTML 받기</button></div>
+  <div class="stat" id="savestat" role="status">A4 PDF로 바로 저장됩니다.</div>
+</aside>
+<main id="paperwrap" aria-live="polite"></main>
+</div>
+
+<style id="rcss">
+.paper{background:#fff;color:#141210;border-radius:4px;box-shadow:0 1px 0 rgba(0,0,0,.08),0 10px 30px -18px rgba(0,0,0,.45);padding:clamp(20px,4vw,48px);max-width:900px;margin:0 auto;font:15.5px/1.6 'Schibsted Grotesk','Pretendard',system-ui,sans-serif}
+.paper *{box-sizing:border-box;min-width:0}
+.paper h1{font-size:clamp(25px,3.3vw,38px);line-height:1.1;letter-spacing:-.02em;margin:6px 0 10px;font-weight:800;text-wrap:balance}
+.paper h2{font-size:20px;line-height:1.25;margin:32px 0 8px;padding-top:14px;border-top:2px solid #141210;letter-spacing:-.01em}
+.paper p{margin:6px 0;max-width:72ch}
+.paper .meta{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:13.5px;color:#5e5852;border-bottom:1px solid #d8d3cb;padding-bottom:12px}
+.paper .lead{font-size:16.5px;max-width:70ch}
+.paper .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border:1px solid #141210;margin:16px 0 6px}
+.paper .kpi{padding:12px 14px;border-right:1px solid #d8d3cb}
+.paper .kpi:last-child{border-right:0}
+.paper .kpi .k{font-size:13px;color:#5e5852}
+.paper .kpi .v{font-size:clamp(21px,2.5vw,29px);font-weight:800;letter-spacing:-.02em;line-height:1.15;white-space:nowrap}
+.paper .kpi .s{font-size:13px;color:#5e5852}
+.paper .kpi.hot{background:#c8371e;color:#fff}
+.paper .kpi.hot .k,.paper .kpi.hot .s{color:#ffe3dc}
+.paper .scroll{overflow-x:auto}
+.paper table{border-collapse:collapse;width:100%;font-size:13.5px;margin:8px 0}
+.paper th{font-weight:600;text-align:right;border-bottom:1.5px solid #141210;padding:6px;white-space:nowrap;color:#3b3631}
+.paper td{text-align:right;border-bottom:1px solid #e6e2db;padding:5px 6px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.paper th:first-child,.paper td:first-child{text-align:left}
+.paper tfoot td{font-weight:700;border-top:1.5px solid #141210;border-bottom:0}
+.paper .neg{color:#1f5f3a}.paper .pos{color:#c8371e}
+.paper .cmp th.h0,.paper .cmp th.h1{text-align:center;font-size:14px;font-weight:700;padding:8px 6px;border-bottom:0}
+.paper .cmp th.h0{background:#e9e6e1;color:#141210}
+.paper .cmp th.h1{background:#1f5f3a;color:#fff}
+.paper .cmp .g0{background:#f5f3f0}
+.paper .cmp .g1{background:#eef5f0}
+.paper .cmp th.g1{color:#1f5f3a}
+.paper .cmp .b{border-left:3px solid #fff}
+.paper .cmp .sv,.paper .cmp th.hs{background:#fbeeea;font-weight:700;color:#8a2a17;border-left:3px solid #fff}
+.paper .cmp td.pos{color:#c8371e;font-weight:600}
+.paper .cmp tfoot td{border-top:1.5px solid #141210}
+.paper .ben td{white-space:normal;vertical-align:top;text-align:left}
+.paper .ben td.n{white-space:nowrap;text-align:right;font-weight:700}
+.paper .ben th{text-align:left}
+.paper .fig{width:100%;margin:8px 0 2px}
+.paper .fig svg{display:block;width:100%;height:auto}
+.paper .cap{font-size:13px;color:#5e5852;margin:2px 0 10px}
+.paper ul{margin:6px 0;padding-left:20px}
+.paper li{margin:3px 0;max-width:72ch}
+.paper .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:640px){.paper .two{grid-template-columns:minmax(0,1fr)}.paper table{font-size:12.5px}}
+.paper .unit{border:1px solid #141210;padding:14px}
+.paper .unit .big{font-size:clamp(34px,5vw,50px);font-weight:800;letter-spacing:-.03em;line-height:1;color:#c8371e;white-space:nowrap}
+.paper .small{font-size:13px;color:#5e5852}
+.paper .tag{display:inline-block;font-size:13px;background:#f1e3df;color:#8a2a17;padding:2px 8px;border-radius:3px;margin-right:6px}
+.paper .warn{border-left:3px solid #c8371e;padding:6px 10px;background:#fbf3f1;font-size:14px;margin:10px 0}
+.paper .foot{margin-top:30px;border-top:1px solid #d8d3cb;padding-top:10px;font-size:12.5px;color:#5e5852}
+.paper.pdf h1{font-size:34px}
+.paper.pdf .kpi .v{font-size:26px}
+.paper.pdf .unit .big{font-size:46px}
+.paper.pdf .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.paper.pdf .two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media print{body{background:#fff!important;padding:0!important}.paper{box-shadow:none;max-width:none;padding:0}.paper h2{break-after:avoid}.paper .fig,.paper table,.paper .kpis,.paper .unit{break-inside:avoid}@page{size:A4;margin:14mm}}
+</style>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const won=v=>Math.round(v).toLocaleString('ko-KR');
+const man=v=>{const a=Math.abs(v),s=v<0?'−':'';if(a>=1e8)return s+(a/1e8).toFixed(2)+'억원';if(a>=1e4)return s+Math.round(a/1e4).toLocaleString('ko-KR')+'만원';return s+Math.round(a).toLocaleString('ko-KR')+'원'};
+const f1=v=>(Math.round(v*10)/10).toFixed(1);
+const num=v=>{if(v==null||v==='')return NaN;if(typeof v==='number')return v;const s=String(v).replace(/[,\s원%₩]/g,'');return s===''||s==='-'?NaN:Number(s)};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const tanOf=pf=>Math.tan(Math.acos(clamp(pf/100,0.05,1)));
+const ymKey=v=>{if(v instanceof Date)return v.getFullYear()+'-'+String(v.getMonth()+1).padStart(2,'0');const m=String(v??'').match(/(\d{4})\D?(\d{1,2})/);return m?m[1]+'-'+m[2].padStart(2,'0'):null};
+const ymLab=k=>k.replaceAll('-','.');
+const mon=k=>+k.slice(5)+'월';
+
+/* ---------- KEPCO rule (기본공급약관, 2025.2.1 시행) ---------- */
+const RULE={dS:8,dE:22,base:92,cap:97,lead:95,rate:0.2};
+const adjLag=pf=>pf<RULE.base?(RULE.base-Math.max(pf,60))*RULE.rate:-(Math.min(pf,RULE.cap)-RULE.base)*RULE.rate;
+const adjLead=pf=>pf<RULE.lead?(RULE.lead-Math.max(pf,60))*RULE.rate:0;
+
+/* ---------- defaults & settings ---------- */
+const TARIFF0={'갑':{'저압':{'단일':5550},'고압A':{'I':6490,'II':7470},'고압B':{'I':6000,'II':6900}},'을':{'고압A':{'I':7220,'II':8320,'III':9810},'고압B':{'I':6630,'II':7380,'III':8190},'고압C':{'I':6590,'II':7520,'III':8090}}};
+const SET_IDS=['author','inst'];
+const DEF={};for(const id of SET_IDS)DEF[id]=$(id).value;
+let TARIFF=JSON.parse(JSON.stringify(TARIFF0));let TX=[];let MODE='B';
+function store(){try{localStorage.setItem('pqup-set',JSON.stringify({v:Object.fromEntries(SET_IDS.map(k=>[k,$(k).value])),tariff:TARIFF,mode:MODE}))}catch(e){}}
+try{const s=JSON.parse(localStorage.getItem('pqup-set')||'null');if(s){for(const k of SET_IDS)if(s.v&&s.v[k]!=null)$(k).value=s.v[k];if(s.mode)MODE=s.mode}}catch(e){}
+
+function fillSel(){
+  const k=$('kind').value,vs=Object.keys(TARIFF[k]);const pv=$('volt').value;
+  $('volt').innerHTML=vs.map(v=>`<option${v===pv?' selected':''}>${v}</option>`).join('');
+  const v=$('volt').value,ss=Object.keys(TARIFF[k][v]);const ps=$('sel').value;
+  $('sel').innerHTML=ss.map(s=>`<option value="${s}"${s===ps?' selected':''}>${s==='단일'?'선택 없음':'선택 '+s}</option>`).join('');
+  if(ss.includes('II')&&!ss.includes(ps))$('sel').value='II';
+  const lowV=v==='저압';$('pfnBox').hidden=lowV;$('noteB').textContent=lowV?'저압 고객은 월 누적값으로 역률을 계산하고 야간 진상 추가요금이 없어 진상역률을 받지 않습니다.':'여름철 고지서 값을 넣으면 보수적인 결과가 나옵니다. 입력값은 예시입니다.';
+}
+$('volt').value='고압A';
+function S(){return{tgt:97,pct:95,mar:10,lvStep:125,lvMax:2000,hv33:[500,1000,2000,3000,4000],hv66:[500,1000,2000,3000,4000,8000],
+  inst:$('inst').value,cust:$('cust').value.trim()||'고객사',author:$('author').value.trim()}}
+
+/* ---------- product selection (PQUP lineup) ---------- */
+function pick(req,s){
+  if(!(req>0))return null;
+  if(s.inst==='lv'){const fr=Math.ceil(req/s.lvMax);const per=Math.min(s.lvMax,Math.ceil(req/fr/s.lvStep)*s.lvStep);return{per,n:fr,total:per*fr,volt:'저압 380/440V',mod:Math.round(per/s.lvStep)}}
+  const L=s.inst==='3.3'?s.hv33:s.hv66;const one=L.find(x=>x>=req);if(one)return{per:one,n:1,total:one,volt:'고압 '+s.inst+'kV'};
+  const mx=L[L.length-1];const n=Math.ceil(req/mx);const per=L.find(x=>x*n>=req)||mx;return{per,n,total:per*n,volt:'고압 '+s.inst+'kV'};
+}
+const pctl=(a,p)=>{if(!a.length)return 0;const b=Float64Array.from(a).sort();return b[Math.min(b.length-1,Math.round(p/100*(b.length-1)))]};
+
+/* ---------- file reading (PowerPlanner) ---------- */
+const FILES={pf:null,fee:null,use:null};
+async function readTable(file){
+  const buf=await file.arrayBuffer();const head=new Uint8Array(buf.slice(0,8));
+  const txt=new TextDecoder('utf-8').decode(buf.slice(0,4096));
+  if(/<table|<html|<meta/i.test(txt)){
+    const full=new TextDecoder('utf-8').decode(buf);const doc=new DOMParser().parseFromString(full,'text/html');
+    const t=doc.querySelector('table');if(!t)throw new Error('표를 찾지 못했습니다');
+    return [...t.rows].map(r=>[...r.cells].map(c=>c.textContent.trim()));
+  }
+  if(!window.XLSX)throw new Error('엑셀 모듈을 불러오지 못했습니다');
+  let wb;try{wb=XLSX.read(buf,{type:'array',cellDates:true})}catch(e){
+    if(head[0]===0xD0&&head[1]===0xCF)throw new Error('보안(DRM)이 걸린 파일입니다. 복호화한 파일을 올려 주세요');throw e}
+  const ws=wb.Sheets[wb.SheetNames[0]];return XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});
+}
+function classify(a){
+  for(let i=0;i<Math.min(a.length,15);i++){const r=a[i].map(x=>String(x).replace(/\s/g,''));const has=re=>r.some(x=>re.test(x));
+    if(has(/^(jiPwrfact|지상역률.*)$/))return{kind:'pf',h:i};
+    if(has(/^기본요금$/)&&has(/요금적용/))return{kind:'fee',h:i};
+    if(has(/^날짜$/)&&r.includes('00:15'))return{kind:'use',h:i};}
+  return null;
+}
+function parsePF(a,h){const H=a[h].map(String);let ci=H.findIndex(x=>/billYm|청구년월/.test(x)),li=H.findIndex(x=>/jiPwrfact|지상역률/.test(x)),ni=H.findIndex(x=>/jnPwrfact|진상역률/.test(x)),ui=H.findIndex(x=>/custNo|고객번호/.test(x));
+  const out=new Map();let cust=null;for(const r of a.slice(h+1)){const k=ymKey(r[ci]);const l=num(r[li]);if(!k||!isFinite(l))continue;out.set(k,{l,n:ni>=0&&isFinite(num(r[ni]))?num(r[ni]):100});if(ui>=0&&cust==null)cust=num(r[ui])}
+  return{map:out,cust}}
+function parseFee(a,h){const H=a[h].map(x=>String(x).replace(/\s/g,''));const ci=H.indexOf('청구년월'),bi=H.indexOf('기본요금'),ki=H.findIndex(x=>/요금적용/.test(x)),ui=H.indexOf('고객번호');
+  const out=new Map();let cust=null;for(const r of a.slice(h+1)){const k=ymKey(r[ci]);const b=num(r[bi]);if(!k||!isFinite(b))continue;out.set(k,{base:b,kw:num(r[ki])});if(ui>=0&&cust==null)cust=num(r[ui])}
+  return{map:out,cust}}
+function parseUse(a,h){const H=a[h].map(String);const di=H.findIndex(x=>/^날짜$/.test(x.trim())),ui=H.findIndex(x=>/고객번호/.test(x));const cols=[];H.forEach((x,i)=>{const m=x.trim().match(/^(\d{2}):(\d{2})$/);if(m)cols.push([i,+m[1]*60+ +m[2]])});
+  const days=new Map();let cust=null;
+  for(const r of a.slice(h+1)){const d=String(r[di]??'').match(/(\d{4})\D?(\d{1,2})\D?(\d{1,2})/);if(!d)continue;const key=d[1]+'-'+d[2].padStart(2,'0')+'-'+d[3].padStart(2,'0');
+    let arr=days.get(key);if(!arr){arr=new Float64Array(96).fill(NaN);days.set(key,arr)}
+    for(const[i,endMin]of cols){const v=num(r[i]);const slot=endMin/15-1;if(slot<0||slot>95||!isFinite(v))continue;arr[slot]=(isFinite(arr[slot])?arr[slot]:0)+v}
+    if(ui>=0&&cust==null)cust=num(r[ui])}
+  return{days,cust}}
+
+async function addFiles(list){
+  $('statA').className='stat';const msgs=[];
+  for(const f of list){try{const a=await readTable(f);const c=classify(a);if(!c){msgs.push(`${f.name}: 파워플래너 형식이 아닙니다`);continue}
+      const p=c.kind==='pf'?parsePF(a,c.h):c.kind==='fee'?parseFee(a,c.h):parseUse(a,c.h);FILES[c.kind]={name:f.name,...p}}
+    catch(e){msgs.push(`${f.name}: ${e.message}`)}}
+  if(msgs.length){$('statA').className='stat err';$('statA').textContent=msgs.join(' / ')}
+  const c=FILES.pf?.cust??FILES.fee?.cust;if(isFinite(c)&&$('cust').value==='한빛정밀 주식회사')$('cust').value='고객 '+String(c).padStart(10,'0');
+  drawSlots();go();
+}
+function drawSlots(){
+  const L=[['pf','역률 (마이데이터역률양식)','필수'],['fee','요금 (마이데이터요금)','필수'],['use','사용량 (마이데이터사용량)','용량 정밀 산정용']];
+  $('slots').innerHTML=L.map(([k,t,r])=>{const f=FILES[k];let d=r;if(f){d=esc(f.name);if(k==='use')d+=` · ${f.days.size}일`;else d+=` · ${f.map.size}개월`}
+    return `<li class="${f?'ok':'no'}"><i>${f?'✓':'—'}</i><div>${t}<small>${d}</small></div></li>`}).join('');
+}
+
+/* ---------- analysis ---------- */
+function analyseA(s){
+  if(!FILES.pf||!FILES.fee)throw new Error('역률 파일과 요금 파일이 필요합니다.');
+  const keys=[...FILES.pf.map.keys()].filter(k=>FILES.fee.map.has(k)).sort().slice(-12);
+  if(!keys.length)throw new Error('역률 파일과 요금 파일에 겹치는 청구년월이 없습니다.');
+  const warn=[];const cs=[FILES.pf.cust,FILES.fee.cust,FILES.use?.cust].filter(x=>isFinite(x));
+  if(new Set(cs).size>1)warn.push('세 파일의 고객번호가 서로 다릅니다. 같은 고객의 파일인지 확인하세요.');
+  if(keys.length<12)warn.push(`겹치는 기간이 ${keys.length}개월뿐입니다.`);
+  const months=keys.map(k=>{const p=FILES.pf.map.get(k),f=FILES.fee.map.get(k);return{key:k,base:f.base,kw:f.kw,l0:p.l,n0:p.n}});
+  const R={mode:'A',months,warn,custNo:cs[0]};
+  const kwRef=Math.max(...months.map(m=>m.kw).filter(isFinite));R.kwRef=kwRef;
+  const avgL=months.reduce((a,m)=>a+m.l0,0)/months.length;
+  const tL=tanOf(s.tgt),tN=tanOf(s.tgt);
+  if(FILES.use&&FILES.use.days.size){
+    const dk=[...FILES.use.days.keys()].sort().slice(-366);const needL=[],nightP=[];let sumDay=0,nDay=0,peak=0;
+    for(const d of dk){const arr=FILES.use.days.get(d);const pf=(FILES.pf.map.get(d.slice(0,7))||{l:avgL}).l;const t=tanOf(pf);
+      for(let i=0;i<96;i++){const v=arr[i];if(!isFinite(v))continue;const kW=v*4;peak=Math.max(peak,kW);const hr=Math.floor(i*15/60);
+        if(hr>=RULE.dS&&hr<RULE.dE){needL.push(Math.max(0,kW*(t-tL)));sumDay+=kW;nDay++}else nightP.push(kW)}}
+    R.useDays=dk.length;R.useFrom=dk[0];R.useTo=dk[dk.length-1];R.peak=peak;R.avgDay=nDay?sumDay/nDay:0;R.needs=needL;
+    R.reqL=pctl(needL,s.pct);
+    const pN=pctl(nightP,50);const worstN=Math.min(...months.map(m=>m.n0));R.reqN=worstN<RULE.lead?pN*Math.max(0,tanOf(worstN)-tN):0;
+    R.basis=`15분 사용량 ${dk.length.toLocaleString('ko-KR')}일치의 주간(08~22시) 구간마다 <i>필요량 = 부하(kW) × (tan θ<sub>그 달 역률</sub> − tan θ<sub>목표 ${s.tgt}%</sub>)</i>를 구하고, 상위 ${100-s.pct}%를 뺀 ${s.pct} 백분위 값을 썼습니다.`;
+  }else{
+    R.peak=kwRef;R.avgDay=kwRef*0.6;R.needs=null;const worst=Math.min(...months.map(m=>m.l0));R.reqL=kwRef*Math.max(0,tanOf(worst)-tL);
+    const worstN=Math.min(...months.map(m=>m.n0));R.reqN=worstN<RULE.lead?kwRef*0.4*Math.max(0,tanOf(worstN)-tN):0;
+    R.basis=`사용량 파일이 없어 요금적용전력 ${won(kwRef)} kW를 최대부하로 보고, 역률이 가장 낮았던 달(${f1(worst)}%)을 목표 ${s.tgt}%로 올리는 양을 계산했습니다.`;warn.push('사용량 파일이 없어 용량을 요금적용전력으로 간이 산정했습니다.');
+  }
+  return R;
+}
+function analyseB(s){
+  const k=$('kind').value,v=$('volt').value,sl=$('sel').value;const kw=num($('kw').value);const l=num($('pfl').value);
+  if(!(kw>0))throw new Error('요금적용전력을 입력해 주세요.');if(!(l>0&&l<=100))throw new Error('지상역률을 0~100 사이로 입력해 주세요.');
+  const lowV=v==='저압';const n=lowV?100:clamp(num($('pfn').value)||100,0,100);
+  const unit=TARIFF[k][v][sl];const bIn=num($('base').value);const base=bIn>0?bIn:kw*unit;
+  const st=$('ym').value||'2026-01';const y=+st.slice(0,4),m=+st.slice(5,7);const months=[];
+  for(let i=0;i<12;i++){const d=new Date(y,m-1-11+i,1);months.push({key:d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'),base,kw,l0:l,n0:n})}
+  const tL=tanOf(s.tgt);
+  const R={mode:'B',months,warn:[],lowV,kwRef:kw,peak:kw,avgDay:kw*0.6,needs:null,ctype:`산업용(${k}) ${v}${sl==='단일'?'':' 선택'+sl}`,unit,baseIn:bIn>0};
+  R.reqL=kw*Math.max(0,tanOf(l)-tL);R.reqN=!lowV&&n<RULE.lead?kw*0.4*Math.max(0,tanOf(n)-tL):0;
+  R.basis=`요금적용전력 ${won(kw)} kW를 최대부하로 보고 <i>필요량 = kW × (tan θ<sub>현재 ${f1(l)}%</sub> − tan θ<sub>목표 ${s.tgt}%</sub>)</i>로 계산했습니다.${R.reqN?` 야간 진상분은 야간 부하를 최대부하의 40%로 가정했습니다.`:''}`;
+  return R;
+}
+function finish(R,s){
+  for(const M of R.months){M.l1=Math.max(M.l0,s.tgt);M.n1=M.n0<RULE.lead?Math.max(M.n0,s.tgt):M.n0;
+    M.a0=adjLag(M.l0)+adjLead(M.n0);M.a1=adjLag(M.l1)+adjLead(M.n1);M.w0=M.base*M.a0/100;M.w1=M.base*M.a1/100;M.sv=M.w0-M.w1}
+  const ms=R.months,n=ms.length;const T={w0:0,w1:0,pen:0,disc:0};for(const M of ms){T.w0+=M.w0;T.w1+=M.w1;if(M.w0>0)T.pen+=M.w0;else T.disc-=M.w0}T.sv=T.w0-T.w1;R.T=T;
+  R.avgL0=ms.reduce((a,b)=>a+b.l0,0)/n;R.avgL1=ms.reduce((a,b)=>a+b.l1,0)/n;R.avgN0=ms.reduce((a,b)=>a+b.n0,0)/n;
+  R.req=Math.max(R.reqL,R.reqN)*(1+s.mar/100);R.prod=pick(R.req,s);
+  /* benefits at peak load, annual-average PF -> target */
+  const P=R.peak,p1=Math.min(R.avgL0,100),p2=Math.max(p1,s.tgt);
+  R.ben={P,p1,p2,S1:P/(p1/100),S2:P/(p2/100),Q1:P*tanOf(p1),Q2:P*tanOf(p2),Ir:1-p1/p2,Lr:1-(p1/p2)**2};
+  R.s=s;return R;
+}
+
+/* ---------- charts ---------- */
+const FONT='font-size="13" font-family="Schibsted Grotesk,Pretendard,sans-serif" fill="#5e5852"';
+function ticks(a,b){const span=b-a||1;const p=Math.pow(10,Math.floor(Math.log10(span/4)));const st=[1,2,2.5,5,10].map(k=>k*p).find(k=>span/k<=5)||p*10;const o=[];for(let v=Math.ceil(a/st)*st;v<=b+1e-9;v+=st)o.push(+v.toFixed(6));return o}
+function chartPF(R,W){
+  const ms=R.months,s=R.s,H=260,l=40,r=16,t=20,b=32,iw=W-l-r,ih=H-t-b;
+  const lo=Math.max(60,Math.floor((Math.min(...ms.map(x=>x.l0),RULE.base)-2)/2)*2);const y=v=>t+ih*(1-(clamp(v,lo,100)-lo)/(100-lo));const st=iw/ms.length;const x=i=>l+st*(i+.5);
+  let g=`<rect x="${l}" y="${y(RULE.cap)}" width="${iw}" height="${y(RULE.base)-y(RULE.cap)}" fill="#e8f1ea"/>`;
+  for(const v of ticks(lo,100))g+=`<line x1="${l}" x2="${W-r}" y1="${y(v)}" y2="${y(v)}" stroke="#ebe7e0"/><text x="${l-6}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+  g+=`<line x1="${l}" x2="${W-r}" y1="${y(RULE.base)}" y2="${y(RULE.base)}" stroke="#141210" stroke-dasharray="4 3"/><text x="${W-r}" y="${y(RULE.base)+15}" text-anchor="end" fill="#141210">기준 ${RULE.base}%</text><text x="${W-r}" y="${y(RULE.cap)-6}" text-anchor="end" fill="#1f5f3a">최대 감액 ${RULE.cap}%</text>`;
+  ms.forEach((m,i)=>{const c=x(i);if(m.l1>m.l0)g+=`<line x1="${c}" x2="${c}" y1="${y(m.l0)}" y2="${y(m.l1)}" stroke="#bdb6ac" stroke-width="3"/><circle cx="${c}" cy="${y(m.l1)}" r="5" fill="#fff" stroke="#141210" stroke-width="2"/>`;
+    g+=`<circle cx="${c}" cy="${y(m.l0)}" r="6" fill="${m.l0<RULE.base?'#c8371e':'#141210'}"/>`;if(W>=520||i%2===0)g+=`<text x="${c}" y="${H-10}" text-anchor="middle">${mon(m.key)}</text>`});
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" ${FONT} role="img" aria-label="월별 주간 지상역률">${g}</svg>`;
+}
+function chartWon(R,W){
+  const ms=R.months,H=230,l=58,r=16,t=16,b=30,iw=W-l-r,ih=H-t-b;const vals=ms.flatMap(m=>[m.w0,m.w1]);let mx=Math.max(0,...vals),mn=Math.min(0,...vals);const pd=(mx-mn||1)*.1;mx+=mx>0?pd:0;mn-=pd;
+  const y=v=>t+ih*(1-(v-mn)/(mx-mn));const st=iw/ms.length,bw=Math.min(16,st/3);let g='';
+  for(const v of ticks(mn,mx))g+=`<line x1="${l}" x2="${W-r}" y1="${y(v)}" y2="${y(v)}" stroke="${v===0?'#141210':'#ebe7e0'}"/><text x="${l-6}" y="${y(v)+4}" text-anchor="end">${(Math.round(v/1e3)/10+0).toLocaleString('ko-KR')}만</text>`;
+  ms.forEach((m,i)=>{const c=l+st*(i+.5);const bar=(v,dx,col)=>`<rect x="${c+dx}" y="${Math.min(y(0),y(v))}" width="${bw}" height="${Math.max(1,Math.abs(y(v)-y(0)))}" fill="${col}"/>`;
+    g+=bar(m.w0,-bw-1,m.w0>0?'#c8371e':'#8f8880')+bar(m.w1,1,'#1f5f3a');if(W>=520||i%2===0)g+=`<text x="${c}" y="${H-10}" text-anchor="middle">${mon(m.key)}</text>`});
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" ${FONT} role="img" aria-label="월별 역률요금">${g}</svg>`;
+}
+function chartNeed(R,W){
+  const H=230,l=48,r=16,t=20,b=30,iw=W-l-r,ih=H-t-b;const a=Float64Array.from(R.needs).sort().reverse();const N=a.length;const C=R.prod?R.prod.total:0;
+  const mx=Math.max(C*1.15,a[0]||1,R.req*1.1);const y=v=>t+ih*(1-v/mx);const x=i=>l+iw*i/Math.max(1,N-1);let g='';
+  for(const v of ticks(0,mx))g+=`<line x1="${l}" x2="${W-r}" y1="${y(v)}" y2="${y(v)}" stroke="#ebe7e0"/><text x="${l-6}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+  let d=`M${l},${y(0)}`;const k=Math.max(1,Math.floor(N/500));for(let i=0;i<N;i+=k)d+=`L${x(i).toFixed(1)},${y(a[i]).toFixed(1)}`;d+=`L${x(N-1)},${y(0)}Z`;g+=`<path d="${d}" fill="#141210" opacity=".85"/>`;
+  const ln=(v,c,lab,dy)=>`<line x1="${l}" x2="${W-r}" y1="${y(v)}" y2="${y(v)}" stroke="${c}" stroke-width="2" ${c==='#141210'?'stroke-dasharray="5 4"':''}/><text x="${W-r}" y="${y(v)+dy}" text-anchor="end" fill="${c}" font-weight="700">${lab}</text>`;
+  if(C)g+=ln(C,'#c8371e',`권장 PQUP ${C} kVar`,-7);
+  [0,25,50,75,100].forEach(p=>g+=`<text x="${l+iw*p/100}" y="${H-10}" text-anchor="${p===0?'start':p===100?'end':'middle'}">${p}%</text>`);
+  g+=`<text x="${l+8}" y="${t+12}" fill="#141210">kVar</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" ${FONT} role="img" aria-label="주간 구간별 필요 보상량 분포">${g}</svg>`;
+}
+
+/* ---------- proposal ---------- */
+function report(R,W){
+  const s=R.s,ms=R.months,T=R.T,B=R.ben,P=R.prod;const today=new Date();const td=`${today.getFullYear()}.${String(today.getMonth()+1).padStart(2,'0')}.${String(today.getDate()).padStart(2,'0')}`;
+  const period=`${ymLab(ms[0].key)} ~ ${ymLab(ms[ms.length-1].key)}`;const nightOn=!R.lowV;
+  const under=ms.filter(m=>m.l0<RULE.base).length,mid=ms.filter(m=>m.l0>=RULE.base&&m.l0<RULE.cap).length,top=ms.filter(m=>m.l0>=RULE.cap).length,nlow=nightOn?ms.filter(m=>m.n0<RULE.lead).length:0;
+  const worst=ms.reduce((a,b)=>b.l0<a.l0?b:a,ms[0]);const prodTxt=P?(P.n>1?`${P.per.toLocaleString('ko-KR')} kVar × ${P.n}대`:`${P.total.toLocaleString('ko-KR')} kVar`):'추가 보상 불필요';
+  const D=[];
+  if(R.mode==='A'){
+    D.push(`주간(08~22시) 평균 지상역률은 <b>${f1(R.avgL0)}%</b>입니다. ${R.avgL0<RULE.base?`기준 ${RULE.base}%에 못 미칩니다.`:`기준 ${RULE.base}%는 넘지만 최대 감액(${RULE.cap}%)까지 ${f1(Math.max(0,RULE.cap-R.avgL0))}%p 남았습니다.`}`);
+    if(under)D.push(`${ms.length}개월 중 <b>${under}개월</b>은 기준 미달로 역률 추가요금이 붙었습니다. 가장 낮은 달은 ${mon(worst.key)}(${f1(worst.l0)}%)입니다.`);
+    if(mid)D.push(`${mid}개월은 감액을 받았지만 최대 감액(1%)에는 못 미쳤습니다.`);
+    if(top)D.push(`${top}개월은 이미 최대 감액을 받았습니다.`);
+  }else{
+    D.push(`고지서 기준 지상역률은 <b>${f1(R.avgL0)}%</b>입니다. ${R.avgL0<RULE.base?`기준 ${RULE.base}%에 ${f1(RULE.base-R.avgL0)}%p 못 미쳐 매달 기본요금의 ${f1(adjLag(R.avgL0))}%가 추가됩니다.`:R.avgL0<RULE.cap?`기준은 넘지만 최대 감액(${RULE.cap}%)까지 ${f1(RULE.cap-R.avgL0)}%p 남았습니다.`:'이미 최대 감액을 받고 있습니다.'}`);
+  }
+  if(nightOn){if(nlow)D.push(`야간(22~08시) 진상역률이 ${RULE.lead}%에 못 미친 달이 <b>${nlow}개월</b>입니다. 밤에 부하가 줄었는데 콘덴서가 그대로 붙어 있는 과보상으로 보이며, 콘덴서 증설로는 해결되지 않습니다.`);else D.push(`야간 진상역률은 ${RULE.lead}% 이상으로 추가요금이 없습니다.`)}
+  else D.push('저압 고객은 야간 진상 역률요금이 적용되지 않습니다.');
+  D.push(`${R.mode==='A'?'지난 1년':'연간 환산'} 역률요금은 <b>${T.w0>=0?'추가 '+man(T.w0):'감액 '+man(-T.w0)}</b>입니다.`);
+  const sw=v=>(v<0?'−':v>0?'+':'')+Math.round(Math.abs(v)).toLocaleString('ko-KR');
+  const rows=ms.map(m=>`<tr><td>${ymLab(m.key)}</td><td>${won(m.base)}</td><td class="g0 b ${m.l0<RULE.base?'pos':''}">${f1(m.l0)}%</td>${nightOn?`<td class="g0 ${m.n0<RULE.lead?'pos':''}">${f1(m.n0)}%</td>`:''}<td class="g0 ${m.w0>0?'pos':''}">${sw(m.w0)}</td><td class="g1 b">${f1(m.l1)}%</td>${nightOn?`<td class="g1">${f1(m.n1)}%</td>`:''}<td class="g1">${sw(m.w1)}</td><td class="sv">${won(m.sv)}</td></tr>`).join('');
+  const txRows=TX.filter(t=>t.name||t.kva||t.kvar);
+  const ben=[
+    ['역률 개선에 의한 설비용량 여유 증가',`최대부하 ${won(B.P)} kW 기준 피상전력`,`${won(B.S1)} → ${won(B.S2)} kVA`,`${won(B.S1-B.S2)} kVA (${f1((1-B.S2/B.S1)*100)}%) 여유`],
+    ['전압강하 경감','선로에 흐르는 무효전력',`${won(B.Q1)} → ${won(B.Q2)} kVar`,`${f1(B.Q1?(1-B.Q2/B.Q1)*100:0)}% 감소`],
+    ['기기 수명 연장','같은 부하에서 흐르는 전류 (발열은 전류의 제곱)',`전류 ${f1(B.Ir*100)}% 감소`,`발열 ${f1(B.Lr*100)}% 감소`],
+    ['전력손실 경감','변압기·케이블 저항손실',`역률 ${f1(B.p1)} → ${f1(B.p2)}%`,`손실 ${f1(B.Lr*100)}% 감소`],
+    ['전기요금 절감','역률요금 (②)',`${T.w0>=0?'추가 ':'감액 '}${man(Math.abs(T.w0))} → ${T.w1>=0?'추가 ':'감액 '}${man(Math.abs(T.w1))}`,`연 ${man(T.sv)}`]];
+  return `<article class="paper">
+${R.mode==='B'?'<span class="tag">간이 산정 · 고지서 기준</span>':'<span class="tag">정밀 산정 · 한전 파워플래너</span>'}${R.sample?'<span class="tag">예시 입력값</span>':''}
+<div class="meta"><span>역률 개선 제안서</span>${R.custNo?`<span>고객번호 ${esc(String(R.custNo).padStart(10,'0'))}</span>`:''}${R.ctype?`<span>${esc(R.ctype)}</span>`:''}<span>작성일 ${td}</span><span>${esc(s.author)}</span></div>
+<h1>${esc(s.cust)}: PQUP ${prodTxt}${P?` 적용 시 역률요금 연 ${man(T.sv)} 절감`:''}</h1>
+<p class="lead">${R.mode==='A'?'지난 1년':'고지서 기준'} 주간 평균 지상역률은 ${f1(R.avgL0)}%입니다. 무효전력을 연속으로 공급·흡수하는 PQUP으로 역률을 목표 ${s.tgt}%에 맞추면, 역률요금 감액을 최대로 받고${nightOn&&nlow?' 야간 진상 추가요금을 없애며':''} 설비 여유와 손실 감소 효과도 함께 얻습니다.</p>
+${R.warn.map(w=>`<div class="warn">${esc(w)}</div>`).join('')}
+<div class="kpis">
+<div class="kpi"><div class="k">현재 주간 지상역률</div><div class="v">${f1(R.avgL0)}%</div><div class="s">기준 ${RULE.base}% · 감액 상한 ${RULE.cap}%</div></div>
+<div class="kpi"><div class="k">${R.mode==='A'?'지난 1년':'연간'} 역률요금</div><div class="v">${T.w0>=0?'+':'−'}${man(Math.abs(T.w0))}</div><div class="s">${T.w0>=0?'추가 부담':'감액 받음'}</div></div>
+<div class="kpi hot"><div class="k">연간 절감 예상</div><div class="v">${man(T.sv)}</div><div class="s">역률요금 기준</div></div>
+<div class="kpi"><div class="k">권장 PQUP 용량</div><div class="v">${P?P.total.toLocaleString('ko-KR')+' kVar':'—'}</div><div class="s">${P?P.volt:'현재 역률 목표 이상'}</div></div>
+</div>
+<p class="small">분석 기간 ${period} (${ms.length}개월)${R.mode==='A'&&R.useDays?` · 사용량 ${ymLab(R.useFrom)}~${ymLab(R.useTo)}`:''}</p>
+
+<h2>① 현재 역률 관리 상태</h2>
+<ul>${D.map(d=>`<li>${d}</li>`).join('')}</ul>
+${R.mode==='A'?`<div class="fig">${chartPF(R,W)}</div><p class="cap">월별 주간 지상역률. 채운 점이 현재(빨강은 기준 미달), 빈 점이 PQUP 적용 후, 녹색 띠는 감액 구간입니다.</p>`:''}
+
+<h2>② 역률 개선 시 절감 예상액</h2>
+<p>PQUP이 주간 지상역률을 목표 ${s.tgt}%로${nightOn?`, 야간 진상역률을 ${RULE.lead}% 이상으로`:''} 유지한다고 보고 다시 계산했습니다. 역률요금은 연 ${T.w0>=0?'추가 '+man(T.w0):'감액 '+man(-T.w0)}에서 <b>${T.w1>=0?'추가 '+man(T.w1):'감액 '+man(-T.w1)}</b>으로 바뀌어 연간 <b>${man(T.sv)}</b>을 아낍니다.</p>
+${R.mode==='A'?`<div class="fig">${chartWon(R,W)}</div><p class="cap">월별 역률요금. 빨강은 현재 추가요금, 회색은 현재 감액, 녹색은 PQUP 적용 후입니다(0 아래가 감액).</p>`:''}
+<div class="scroll"><table class="cmp"><thead><tr><th></th><th></th><th class="h0 b" colspan="${nightOn?3:2}">현재 (한전 청구 실적)</th><th class="h1 b" colspan="${nightOn?3:2}">PQUP 적용 후</th><th class="hs"></th></tr>
+<tr><th>청구월</th><th>기본요금</th><th class="g0 b">지상역률</th>${nightOn?'<th class="g0">진상역률</th>':''}<th class="g0">역률요금</th><th class="g1 b">지상역률</th>${nightOn?'<th class="g1">진상역률</th>':''}<th class="g1">역률요금</th><th class="sv">절감액</th></tr></thead><tbody>${rows}</tbody>
+<tfoot><tr><td>${R.mode==='A'?'합계':'연간'}</td><td>${won(ms.reduce((a,b)=>a+b.base,0))}</td><td class="g0 b">${f1(R.avgL0)}%</td>${nightOn?`<td class="g0">${f1(R.avgN0)}%</td>`:''}<td class="g0">${sw(T.w0)}</td><td class="g1 b">${f1(R.avgL1)}%</td>${nightOn?`<td class="g1">${f1(ms.reduce((a,b)=>a+b.n1,0)/ms.length)}%</td>`:''}<td class="g1">${sw(T.w1)}</td><td class="sv">${won(T.sv)}</td></tr></tfoot></table></div>
+<p class="small">역률요금은 역률 때문에 기본요금에 더해지거나(+) 감액된(−) 금액입니다. 절감액 = 현재 역률요금 − PQUP 적용 후 역률요금.${R.mode==='B'?` 고지서 한 달의 역률이 12개월 동안 같다고 가정했습니다. 기본요금은 ${R.baseIn?'입력한 금액':`요금적용전력 × ${won(R.unit)}원/kW`}입니다.`:' 역률·기본요금은 한전 청구값 그대로입니다.'}</p>
+
+<h2>③ 필요 보상 용량과 권장 제품</h2>
+<div class="two">
+<div><p>${R.basis}</p>
+<p>주간 지상 보상에 <b>${won(R.reqL)} kVar</b>${R.reqN?`, 야간 진상 흡수에 <b>${won(R.reqN)} kVar</b>`:''}가 필요하고, 여유율 ${s.mar}%를 더하면 <b>${won(R.req)} kVar</b>입니다.${P&&s.inst==='lv'?` 저압 제품은 ${s.lvStep} kVar 단위로 올렸습니다.`:''}</p></div>
+<div class="unit"><div class="small">권장 PQUP</div><div class="big">${P?P.total.toLocaleString('ko-KR'):'—'}<span style="font-size:.42em"> kVar</span></div>
+<p style="margin:8px 0 0">${P?`${P.volt} · ${P.n>1?`${P.per.toLocaleString('ko-KR')} kVar ${P.n}대`:'1대'}${P.mod?` (모듈 ${P.mod}개)`:''}`:'현재 역률이 목표 이상이라 추가 보상이 필요하지 않습니다.'}</p>
+<p class="small" style="margin:4px 0 0">필요 용량 ${won(R.req)} kVar (여유 ${s.mar}% 포함)</p></div>
+</div>
+${R.needs&&R.needs.length?`<div class="fig">${chartNeed(R,W)}</div><p class="cap">주간 15분 구간별 필요 보상량을 큰 순서로 늘어놓은 곡선(가로축: 전체 주간 시간 중 비율). 빨간 선 아래 구간은 모두 목표 역률까지 보상됩니다.</p>`:''}
+${txRows.length?`<table><thead><tr><th>변압기</th><th>용량 (kVA)</th><th>PQUP 배분 (kVar)</th></tr></thead><tbody>${txRows.map(t=>`<tr><td>${esc(t.name)}</td><td>${isFinite(num(t.kva))?won(num(t.kva)):''}</td><td>${isFinite(num(t.kvar))?won(num(t.kvar)):''}</td></tr>`).join('')}</tbody><tfoot><tr><td>합계</td><td>${won(txRows.reduce((a,t)=>a+(num(t.kva)||0),0))}</td><td>${won(txRows.reduce((a,t)=>a+(num(t.kvar)||0),0))}</td></tr></tfoot></table><p class="small">변압기별 배분은 현장 조사 결과입니다.</p>`:'<p class="small">위 용량은 고객 전체 기준입니다. 변압기별 배분은 현장 조사 후 확정합니다.</p>'}
+
+<h2>④ 역률 개선을 통한 이점</h2>
+<div class="scroll"><table class="ben"><thead><tr><th>이점</th><th>기준</th><th>현재 → 개선 후</th><th style="text-align:right">효과</th></tr></thead><tbody>
+${ben.map((b,i)=>`<tr><td><b>${i+1}. ${b[0]}</b></td><td>${b[1]}</td><td>${b[2]}</td><td class="n">${b[3]}</td></tr>`).join('')}</tbody></table></div>
+<p class="small">1~4는 최대부하 ${won(B.P)} kW에서 평균 역률 ${f1(B.p1)}%를 ${f1(B.p2)}%로 올렸을 때의 이론값입니다. 손실 감소율은 역률 비의 제곱으로 계산했습니다.</p>
+
+<h2>⑤ 적용 기준과 가정</h2>
+<ul>
+<li>한전 기본공급약관 역률요금(2025.2.1 시행): 08~22시 지상역률 ${RULE.base}% 미달 시 60%까지 1%p당 기본요금의 ${RULE.rate}% 추가, ${RULE.cap}%까지 1%p당 ${RULE.rate}% 감액. 22~08시 진상역률 ${RULE.lead}% 미달 시 1%p당 ${RULE.rate}% 추가.</li>
+<li>절감액은 과거 부하와 역률이 그대로 반복된다는 가정의 추정치이며, 부하 변동과 요금 개정에 따라 달라질 수 있습니다.</li>
+<li>권장 용량은 데이터 기반 산정값이며, 최종 용량은 현장 조사(변압기 구성, 기존 콘덴서, 고조파)를 거쳐 확정합니다.</li>
+${R.mode==='B'?'<li>간이 산정 결과입니다. 한전 파워플래너 자료(역률·요금·사용량)를 주시면 월별 변동과 15분 부하 패턴을 반영해 정밀 산정해 드립니다.</li>':''}
+</ul>
+<div class="foot">PQUP 역률 개선 제안서 · ${esc(s.cust)} · ${td} 발행</div>
+</article>`;
+}
+
+/* ---------- UI wiring ---------- */
+function drawTX(){
+  $('tx').innerHTML=TX.length?`<div class="r lbl"><span>변압기</span><span>kVA</span><span>배분 kVar</span><span></span></div>`+TX.map((t,i)=>`<div class="r"><input data-i="${i}" data-f="name" value="${esc(t.name)}" placeholder="TR-${i+1}" aria-label="변압기 ${i+1} 이름"><input data-i="${i}" data-f="kva" inputmode="decimal" value="${esc(t.kva)}" aria-label="변압기 ${i+1} 용량"><input data-i="${i}" data-f="kvar" inputmode="decimal" value="${esc(t.kvar)}" aria-label="변압기 ${i+1} 배분 용량"><button class="x" data-del="${i}" type="button" aria-label="변압기 ${i+1} 삭제">×</button></div>`).join(''):'';
+  for(const el of $('tx').querySelectorAll('input'))el.oninput=e=>{TX[+e.target.dataset.i][e.target.dataset.f]=e.target.value;soon()};
+  for(const el of $('tx').querySelectorAll('[data-del]'))el.onclick=e=>{TX.splice(+e.target.dataset.del,1);drawTX();go()};
+}
+$('txAdd').onclick=()=>{TX.push({name:'TR-'+(TX.length+1),kva:'',kvar:''});drawTX();go()};
+function setMode(m){MODE=m;$('tabA').setAttribute('aria-selected',m==='A');$('tabB').setAttribute('aria-selected',m==='B');$('paneA').hidden=m!=='A';$('paneB').hidden=m!=='B';go()}
+$('tabA').onclick=()=>setMode('A');$('tabB').onclick=()=>setMode('B');
+$('kind').onchange=()=>{fillSel();go()};$('volt').onchange=()=>{fillSel();go()};
+let LAST=null,timer=0;const soon=()=>{clearTimeout(timer);timer=setTimeout(go,200)};
+for(const el of document.querySelectorAll('.ctl input:not([type=file]),.ctl select'))if(!el.closest('#tx'))el.addEventListener('input',soon);
+let touchedB=false;for(const id of ['kw','pfl','pfn','base'])$(id).addEventListener('input',()=>{touchedB=true});
+function go(){
+  store();const s=S();
+  try{
+    if(MODE==='A'&&!FILES.pf&&!FILES.fee){LAST=null;$('paperwrap').innerHTML=`<article class="paper"><h1>파워플래너 파일을 올려 주세요</h1><p>마이데이터역률양식, 마이데이터요금, 마이데이터사용량 세 파일을 한 번에 올리면 정밀 제안서가 만들어집니다. 역률·요금 파일만 있어도 계산되며, 사용량 파일이 있으면 15분 부하로 용량을 정밀하게 산정합니다.</p></article>`;return}
+    const R=MODE==='A'?analyseA(s):analyseB(s);R.sample=MODE==='B'&&!touchedB;LAST=finish(R,s);draw();
+  }catch(e){LAST=null;$('paperwrap').innerHTML=`<article class="paper"><h1>계산할 수 없습니다</h1><p>${esc(e.message)}</p></article>`}
+}
+function draw(){if(!LAST)return;const W=Math.min(804,Math.max(300,$('paperwrap').clientWidth-(innerWidth<600?40:96)));$('paperwrap').innerHTML=report(LAST,W)}
+const ro=new ResizeObserver(()=>draw());ro.observe($('paperwrap'));
+$('file').onchange=e=>{if(e.target.files.length)addFiles([...e.target.files]);e.target.value=''};
+const dz=$('drop');dz.ondragover=e=>{e.preventDefault();dz.classList.add('over')};dz.ondragleave=()=>dz.classList.remove('over');
+dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');if(e.dataTransfer.files.length)addFiles([...e.dataTransfer.files])};
+
+/* ---------- export ---------- */
+let DL=null;(async()=>{try{DL=await window.claude?.use?.('downloads')}catch(e){DL=null}})();
+const fname=ext=>{const d=new Date();return `${LAST.s.cust.replace(/[^\p{L}\p{N} _.-]/gu,'').trim()||'고객'} PQUP 역률 제안서 ${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}.${ext}`};
+async function saveAny(name,data,mime){
+  if(DL){await DL.save({filename:name,data});return}
+  const url=URL.createObjectURL(new Blob([data],{type:mime}));const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
+}
+const say=t=>{$('savestat').textContent=t};
+const errTxt=e=>e&&e.code==='declined'?'저장을 취소했습니다.':'저장하지 못했습니다: '+(e&&e.message||e);
+$('save').onclick=async()=>{
+  if(!LAST){say('먼저 입력을 완성해 주세요.');return}
+  const html=`<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(LAST.s.cust)} 역률 개선 제안서</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css"><link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700;800&display=swap" rel="stylesheet"><style>body{margin:0;background:#e7e4df;padding:24px 12px}${$('rcss').textContent}</style></head><body>${report(LAST,760)}</body></html>`;
+  try{await saveAny(fname('html'),html,'text/html');say('HTML을 저장했습니다.')}catch(e){say(errTxt(e))}
+};
+const LIBS=['https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js','https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'];
+const loadJS=src=>new Promise((res,rej)=>{if([...document.scripts].some(x=>x.src===src))return res();const t=document.createElement('script');t.src=src;t.onload=res;t.onerror=()=>rej(new Error('PDF 모듈을 불러오지 못했습니다'));document.head.appendChild(t)});
+let busy=false;
+$('savePdf').onclick=async()=>{
+  if(!LAST){say('먼저 입력을 완성해 주세요.');return}if(busy)return;busy=true;$('savePdf').disabled=true;
+  const host=document.createElement('div');
+  try{
+    say('PDF 만드는 중… (1/3 준비)');for(const u of LIBS)await loadJS(u);
+    const PW=794,PH=1123,M=40;
+    host.style.cssText=`position:fixed;left:-12000px;top:0;width:${PW}px;background:#fff`;
+    host.innerHTML=report(LAST,PW-2*M);const paper=host.firstElementChild;paper.classList.add('pdf');
+    paper.style.cssText=`max-width:none;width:${PW}px;margin:0;border-radius:0;box-shadow:none;padding:${M}px ${M}px ${M}px`;
+    document.body.appendChild(host);try{await document.fonts.ready}catch(e){}
+    /* safe cut lines: before any block not right after a heading, and between table rows */
+    const top0=paper.getBoundingClientRect().top;const cuts=[];
+    const kids=[...paper.children];kids.forEach((k,i)=>{if(i&&!/^H[12]$/.test(kids[i-1].tagName))cuts.push(k.getBoundingClientRect().top-top0-6)});
+    for(const tr of paper.querySelectorAll('tbody tr+tr,tfoot tr'))cuts.push(tr.getBoundingClientRect().top-top0);
+    cuts.sort((a,b)=>a-b);
+    say('PDF 만드는 중… (2/3 그리기)');
+    const sc=2;const cv=await html2canvas(paper,{scale:sc,backgroundColor:'#ffffff',useCORS:true,logging:false});
+    const total=cv.height/sc;
+    say('PDF 만드는 중… (3/3 페이지 나누기)');
+    const pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4',compress:true});const k=210/PW;
+    let y=0,page=0;const pages=[];
+    while(y<total-2){const lim=y+(page===0?PH-M:PH-2*M);let cut=lim>=total?total:Math.max(...cuts.filter(c=>c>y+150&&c<=lim),-1);if(cut<0)cut=Math.min(lim,total);pages.push([y,cut]);y=cut;page++}
+    pages.forEach(([a,b],i)=>{if(i)pdf.addPage();const h=b-a;const c=document.createElement('canvas');c.width=cv.width;c.height=Math.ceil(h*sc);
+      c.getContext('2d').drawImage(cv,0,Math.floor(a*sc),cv.width,Math.ceil(h*sc),0,0,cv.width,Math.ceil(h*sc));
+      pdf.addImage(c.toDataURL('image/jpeg',0.92),'JPEG',0,(i?M:0)*k,210,h*k);
+      pdf.setFontSize(8);pdf.setTextColor(140);pdf.text(`${i+1} / ${pages.length}`,105,290,{align:'center'})});
+    const buf=pdf.output('arraybuffer');
+    await saveAny(fname('pdf'),buf,'application/pdf');say(`PDF(${pages.length}쪽)를 저장했습니다.`);
+  }catch(e){say(errTxt(e))}
+  finally{host.remove();busy=false;$('savePdf').disabled=false}
+};
+
+fillSel();drawSlots();drawTX();setMode(MODE);
+}
+</script>
+</body>
+</html>
