@@ -628,7 +628,7 @@ function chartHm(R,W,H0){
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" ${FONT} role="img" aria-label="변압기별 TDD 설치 전후">${g}</svg>`;
 }
 function capRows(R){const s=R.s,P=R.prod,H=R.hm,kv=v=>Math.round(v).toLocaleString('ko-KR');const rows=[];
-  rows.push(['주간 지상 보상',R.mode==='A'&&R.needs?`주간 15분 구간 필요량의 ${s.pct} 백분위 (목표 ${s.tgt}%)`:`최대부하 × (tan θ현재 − tan θ${s.tgt}%)`,`${kv(R.reqL)} kVar`]);
+  rows.push(['주간 지상 보상',R.mode==='A'&&R.needs?`주간 15분 구간 필요량의 ${s.pct} 백분위 (목표 ${s.tgt}%)`:`${R.mode==='B'?'요금적용전력':'최대부하'} ${kv(R.mode==='B'?R.kwRef:(R.peak||R.kwRef))} kW × (tan θ<sub>${f1(R.avgL0)}%</sub> ${tanOf(R.avgL0).toFixed(3)} − tan θ<sub>${s.tgt}%</sub> ${tanOf(s.tgt).toFixed(3)})`,`${kv(R.reqL)} kVar`]);
   rows.push(['야간 진상 흡수',R.reqN?`가장 낮은 달 진상역률 → 한전 기준 ${RULE.lead}%`:'야간 진상 문제 없음',`${kv(R.reqN)} kVar`]);
   rows.push(['역률 보상분',`큰 쪽(${R.reqN>R.reqL?'야간 진상':'주간 지상'}) × (1 + 여유 ${s.mar}%)`,`${kv(R.req)} kVar`,1]);
   if(H){const m=1+s.mar/100,hk=H.cards.reduce((a,c)=>a+Math.sqrt(3)*c.v*c.Ic*m/1000,0);H.hk=hk;
@@ -696,8 +696,7 @@ ${[X.k3,X.k4].map(k=>`<div class="kpi"><div class="k">${k[0]}</div><div class="v
   X.pf=W=>R.mode==='A'?`<div class="chart"><div class="fig">${chartPF(R,W)}</div>${leg([[['dot',CP.ink],'현재 지상역률'],[['dot',CP.hot],`현재 (기준 ${RULE.base}% 미달)`],[['ring',CP.ink],`목표 ${s.tgt}%`],[['band',CP.okb],`감액 구간 ${RULE.base}~${RULE.cap}%`],[['dash',CP.ink],`한전 기준 ${RULE.base}%`]])}<p class="cap">월별 주간 지상역률(%, 한전 청구값).</p></div>`:'';
   X.need=`<p>${R.basis}</p>
 <p>주간 지상 보상에 <b>${kv(R.reqL)} kVar</b>${R.reqN?`, 야간 진상 흡수에 <b>${kv(R.reqN)} kVar</b>`:''}가 필요합니다. 큰 쪽에 여유 ${s.mar}%를 더하면 <b>${kv(R.req)} kVar</b>입니다.${R.hm?` 여기에 고조파 상쇄 전류 <b>${won(R.hm.Ic)} A</b>를 변압기별로 제곱합해 합성하면 <b>${kv(R.hm.S)} kVA</b>입니다.`:''}${mxM&&mxM.v?` 필요량이 가장 큰 달은 ${mon(mxM.key)}(${kv(mxM.v)} kVar)입니다.${P&&mxM.v>P.total?` 권장 용량은 이보다 작아서 ${mon(mxM.key)} 최대 부하 시간대 일부에서는 역률이 목표 ${s.tgt}%에 조금 못 미칠 수 있지만, 한전 기준 ${RULE.base}%는 충분히 넘습니다. 이 달까지 모두 맞추려면 한 단계 큰 용량을 검토하면 됩니다.`:''}`:''}</p>
-${capTable(R)}
-${R.mode==='B'?`<table><tbody><tr><td>기준 부하 P (요금적용전력)</td><td>${kv(R.kwRef)} kW</td></tr><tr><td>현재 역률 → tan θ</td><td>${f1(R.avgL0)}% → ${tanOf(R.avgL0).toFixed(3)}</td></tr><tr><td>목표 역률 → tan θ</td><td>${s.tgt}% → ${tanOf(s.tgt).toFixed(3)}</td></tr><tr><td>필요량 P × (tan θ₁ − tan θ₂)</td><td><b>${kv(R.reqL)} kVar</b></td></tr>${R.reqN?`<tr><td>야간 진상 흡수량</td><td><b>${kv(R.reqN)} kVar</b></td></tr>`:''}<tr><td>여유 ${s.mar}% 포함</td><td><b>${kv(R.req)} kVar</b></td></tr></tbody></table>`:''}`;
+${capTable(R)}`;
   X.month=(W,H)=>R.monthNeed?`<div class="chart"><div class="fig">${chartMonth(R,W,H)}</div>${leg([[['bar',CP.bar],'월별 필요 보상량'],[['bar',CP.peak],'필요량이 가장 큰 달'],[['line',CP.cap,2],`권장 LS SVG ${P?P.total:''} kVar`]])}<p class="cap">월별 필요 보상량(kVar, 각 달 주간 15분 구간의 ${s.pct} 백분위).</p></div>`:'';
   X.photo=`<figure class="photo">${ph?`<img src="${ph.src}" alt="${esc(ph.cap)}"><figcaption>${esc(ph.cap)}${P&&P.n>1?` · ${P.n}대`:''}</figcaption>`:'<figcaption>추가 보상이 필요하지 않습니다.</figcaption>'}</figure>`;
   X.unit=`<div class="unit"><div class="small">권장 LS SVG</div><div class="big">${P?kv(P.total):'—'}<span style="font-size:.42em"> kVar</span></div>
